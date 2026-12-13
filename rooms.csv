@@ -5,7 +5,7 @@ Main,F block,F107,30,Computer Lab,"30 PCs, Projector"
 Main,F block,F108,30,Computer Lab,"30 PCs, Projector"
 Main,I block,I 312,30,Regular Classroom,Projector
 Main,I block,I 101,80,Lecture Hall,"Projector, Smart Board"
-Main,F block,F204,30,Computer Lab,"30 PCs, Projector"
+Main,F block,F204,30,Regular Classroom,"30 PCs, Projector"
 Main,I block,I 102,50,Seminar Room,"Smart Board, AC"
 Main,I block,I 303,30,Regular Classroom,Projector
 Main,F block,F304,30,Regular Classroom,"Projector, AC"
@@ -86,10 +86,10 @@ Main,G block,G303,30,Regular Classroom,Projector
 Main,G block,G304,30,Regular Classroom,Projector
 Main,F block,F206,25,Office,Office
 Main,F block,F207,25,Office,Office
-Main,F block,F208,25,Office,Office
-Main,F block,F209,25,Office,Office
-Main,F block,F210,25,Office,Office
-Main,F block,F211,25,Office,Office
+Main,F block,F208,30,Regular Classroom,
+Main,F block,F209,30,Regular Classroom,
+Main,F block,F210,30,Regular Classroom,
+Main,F block,F211,30,Regular Classroom,
 Main,F block,F213,25,Office,Office
 Main,F block,F213/1,25,Office,Office
 Main,F block,F213/2,25,Office,Office
@@ -106,7 +106,7 @@ Main,F block,F314,25,Office,Office
 Main,F block,F315,25,Office,Office
 Main,F block,F316,25,Office,Office
 Main,F block,F317,25,Office,Office
-Main,F block,F401,25,Office,Office
+Main,F block,F401,30,Regular Classroom,
 Main,F block,F402,25,Office,Office
 Main,F block,F403,25,Office,Office
 Main,F block,F404,25,Office,Office
@@ -115,10 +115,10 @@ Main,F block,F406,25,Office,Office
 Main,F block,F407,25,Office,Office
 Main,I block,I 204,25,Office,Office
 Main,I block,I 205,25,Office,Office
-Main,I block,I 206,25,Office,Office
-Main,I block,I 207,25,Office,Office
-Main,I block,I 208,25,Office,Office
-Main,I block,I 209,25,Office,Office
+Main,I block,I 206,30,Regular Classroom,
+Main,I block,I 207,30,Regular Classroom,
+Main,I block,I 208,30,Regular Classroom,
+Main,I block,I 209,30,Regular Classroom,
 Main,I block,I 304,25,Office,Office
 Main,I block,I 305,25,Office,Office
 Main,I block,I 306,25,Office,Office
@@ -127,6 +127,29 @@ Main,I block,I 308,25,Office,Office
 Main,I block,I 313,25,Office,Office
 Main,I block,I 314,25,Office,Office
 Main,I block,I 401,25,Office,Office
-Main,I block,I 402,25,Office,Office
+Main,I block,I 402,30,Regular Classroom,
 Main,I block,I 403,25,Office,Office
 Main,I block,I 104,30,Computer Lab,AI Lab
+Main,F block,F105,30,Regular Classroom,
+Main,F block,F205,30,Regular Classroom,
+Main,F block,F305,30,Regular Classroom,
+Main,F block,F106,30,Regular Classroom,
+Main,F block,F109,30,Regular Classroom,
+Main,F block,F110,30,Regular Classroom,
+Main,F block,F212,30,Regular Classroom,
+Main,I block,I 103,30,Regular Classroom,
+Main,I block,I 105,30,Regular Classroom,
+Main,I block,I 201,30,Regular Classroom,
+Main,I block,I 203,30,Regular Classroom,
+Main,I block,I 301,30,Regular Classroom,
+Main,I block,I 302,30,Regular Classroom,
+Main,I block,I 106,30,Regular Classroom,
+Main,I block,I 107,30,Regular Classroom,
+Main,I block,I 113,30,Regular Classroom,
+Main,I block,I 214,30,Regular Classroom,
+Main,I block,I 215,30,Regular Classroom,
+Main,I block,I 404,30,Regular Classroom,
+Main,I block,I 405,30,Regular Classroom,
+Main,I block,I 406,30,Regular Classroom,
+Main,I block,I 407,30,Regular Classroom,
+Main,I block,I 408,30,Regular Classroom,
