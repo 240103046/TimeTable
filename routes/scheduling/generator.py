@@ -24,7 +24,7 @@ from services.qualifications import teacher_qualified
 from services.ai_scheduler import (
     ai_status, require_ai_key, candidate_fingerprint, candidate_summary, choose_candidate,
 )
-from services.scheduling_data import read_availability, read_lunch
+from services.scheduling_data import read_availability, read_lunch, working_days
 from services.time_slots import get_active_slots
 from services.semester_logic import (
     get_active_semester, parse_semester_level, current_year_for_group,
@@ -207,6 +207,7 @@ def generate(db, strategy="balanced", deadline=None):
     ), reverse=True)
 
     hard = {c.constraint_type: c for c in db.query(Constraint).all()}
+    teaching_days = working_days(db)
     lunch_cfg = None
     if hard.get("lunch_break") and hard["lunch_break"].is_active:
         lunch_cfg = read_lunch(hard["lunch_break"].config_json)
@@ -278,7 +279,7 @@ def generate(db, strategy="balanced", deadline=None):
         best = None
         best_penalty = float("inf")
 
-        for day in DAYS:
+        for day in teaching_days:
             for start_i in range(len(slots) - block_size + 1):
                 block_slots = slots[start_i: start_i + block_size]
 

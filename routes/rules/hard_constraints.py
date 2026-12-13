@@ -13,9 +13,13 @@ from services.scheduling_data import validate_lunch, read_lunch
 
 router = APIRouter(prefix="/constraints", tags=["constraints"])
 
-ALLOWED_TYPES = ["no_overlap_rooms", "no_overlap_teachers", "lunch_break"]
+ALLOWED_TYPES = ["no_overlap_rooms", "no_overlap_teachers", "lunch_break", "working_days"]
 
 DEFAULT_CONSTRAINTS = {
+    "working_days": {
+        "is_active": True,
+        "config": {"days": ["Mon", "Tue", "Wed", "Thu", "Fri"]},
+    },
     "no_overlap_rooms": {
         "is_active": True,
         "config": None,
@@ -109,7 +113,13 @@ def update_constraint(
     if not row:
         raise HTTPException(status_code=404, detail="Constraint not found")
 
-    if constraint_type == "lunch_break":
+    if constraint_type == "working_days":
+        days = (data.config or {}).get("days")
+        week = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+        if not data.is_active or not isinstance(days, list) or not days or any(d not in week for d in days):
+            raise HTTPException(status_code=400, detail="Choose at least one working day from Monday to Friday.")
+        row.config_json = json.dumps({"days": [d for d in week if d in days]})
+    elif constraint_type == "lunch_break":
         cfg = {"start": "12:00", "end": "13:00", "days": ["Mon", "Tue", "Wed", "Thu", "Fri"], **(data.config or {})}
         validate_lunch(cfg)
         start = cfg.get("start")

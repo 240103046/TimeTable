@@ -260,6 +260,15 @@ class ScheduleEntry(Base):
     semester = relationship("Semester")
 
 
+class ScheduleApproval(Base):
+    """Which draft of a semester the admin approved (US19). The fingerprint makes any later edit void it."""
+    __tablename__ = "schedule_approvals"
+    semester_id = Column(Integer, primary_key=True)
+    fingerprint = Column(String, nullable=False)
+    approved_by = Column(Integer, nullable=True)
+    approved_at = Column(DateTime, default=datetime.utcnow)
+
+
 # ============================================================
 # Change Requests (US24)
 # ============================================================

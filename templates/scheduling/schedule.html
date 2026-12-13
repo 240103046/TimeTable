@@ -170,6 +170,13 @@
     #tooltip .tt-label { color: #9ca3af; margin-right: 6px; }
 
     /* ---- Responsive ---- */
+    .header-actions { flex-wrap: wrap; justify-content: flex-end; }
+    @media (min-width: 769px) { .header-actions { padding-right: 140px; } }
+    .entry-card.next-entry { outline: 3px solid var(--primary); }
+    #mobileList h4 { margin: 14px 0 6px; }
+    #mobileList .entry-card { font-size: 14px; padding: 12px; margin-bottom: 8px; }
+    #mobileList .meta, #mobileList .meta[style] { font-size: 13px !important; }
+
     @media (max-width: 768px) {
         header h1 { font-size: 18px; }
         .header-actions { margin-left: 0; width: 100%; }
@@ -207,6 +214,13 @@
           <button id="printBtn" type="button" class="btn btn-soft" onclick="exportTimetable()">
             <span class="material-symbols-outlined ico">print</span> Print / Export PDF
           </button>
+          <button id="excelBtn" type="button" class="btn btn-soft" onclick="exportExcel()">
+            <span class="material-symbols-outlined ico">table_view</span> Export Excel
+          </button>
+          <a id="regenerateLink" class="btn btn-soft" href="/generator.html" style="display:none;">Regenerate</a>
+          <button id="approveBtn" type="button" class="btn btn-soft" onclick="approveDraft()" style="display:none;">
+            <span class="material-symbols-outlined ico">task_alt</span> Approve Draft
+          </button>
           <button id="publishBtn" type="button" class="btn" onclick="publishTimetable()" style="display:none;">
             <span class="material-symbols-outlined ico">publish</span> Publish Timetable
           </button>
@@ -241,8 +255,18 @@
             </select>
           </div>
 
+          <div class="filter-group" id="teacherFilterWrapper" style="display:none;">
+            <label for="teacherFilter">Filter by Teacher</label>
+            <select id="teacherFilter" onchange="onScheduleFilterChange()">
+              <option value="all">All Teachers</option>
+            </select>
+          </div>
+
           <span id="summaryText"></span>
         </div>
+
+        <p id="nextClassText" style="display:none;font-weight:700;"></p>
+        <p id="emptyText" style="display:none;">No schedule entries yet. <a href="/generator.html">Open the generator</a></p>
 
         <div id="print-area">
           <div style="text-align: center; margin-bottom: 10px; display: none;" id="print-title">
@@ -251,6 +275,7 @@
           </div>
           <div class="grid-wrapper" id="gridWrapper">
             <table class="grid" id="gridTable"></table>
+            <div id="mobileList"></div>
           </div>
         </div>
 
@@ -274,8 +299,23 @@
 
   <div id="adminRequestPanel">
     <div class="panel-head">
-      <span>Change Requests <span class="count-badge" id="reqCount">0</span></span>
+      <span><span id="reqTitle">Change Requests</span> <span class="count-badge" id="reqCount">0</span></span>
       <span class="close-x" onclick="toggleRequestPanel(false)" title="Collapse">&times;</span>
+    </div>
+    <div id="reqFilters" style="display:none;gap:8px;padding:10px 18px;">
+      <select id="reqStatusFilter" onchange="renderRequestList()">
+        <option value="pending">Pending</option>
+        <option value="approved">Approved</option>
+        <option value="rejected">Rejected</option>
+        <option value="all">All statuses</option>
+      </select>
+      <select id="reqCategoryFilter" onchange="renderRequestList()">
+        <option value="all">All reasons</option>
+        <option>Time clash</option>
+        <option>Health</option>
+        <option>Work</option>
+        <option>Other</option>
+      </select>
     </div>
     <div id="reqList"></div>
   </div>
@@ -335,7 +375,16 @@
       <h3>Request Schedule Change</h3>
       <p class="modal-sub" id="reqEntryLabel"></p>
       <div class="form-field">
-        <label for="reqReason">Reason for change</label>
+        <label for="reqCategory">Reason</label>
+        <select id="reqCategory">
+          <option>Time clash</option>
+          <option>Health</option>
+          <option>Work</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label for="reqReason">Comment or preferred time</label>
         <textarea id="reqReason" rows="3" placeholder="Please explain why you need to reschedule this class..." required></textarea>
         <div class="field-msg" id="reqReasonMsg"></div>
       </div>
@@ -368,6 +417,7 @@
   <script src="/static/js/core/api.js"></script>
   <script src="/static/js/core/ui.js"></script>
   <script src="/static/js/core/sidebar.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="/static/js/scheduling/schedule.js"></script>
 </body>
 </html>

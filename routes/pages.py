@@ -7,6 +7,7 @@ from config import PROJECT_DIR
 PAGES = {
     "/": "core/login.html",
     "/login.html": "core/login.html",
+    "/reset-password.html": "core/reset_password.html",
     "/dashboard.html": "core/dashboard.html",
     "/rooms.html": "master_data/rooms.html",
     "/teachers.html": "master_data/teachers.html",

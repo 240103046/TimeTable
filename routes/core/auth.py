@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta
+import logging
 import random
-from fastapi import APIRouter, Depends, HTTPException, Header
+from urllib.parse import urlencode
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Header
 from pydantic import BaseModel, Field, field_validator
 from jwt import InvalidTokenError
 from sqlalchemy.orm import Session
@@ -13,8 +15,10 @@ from services.security import (
     hash_password, verify_password, create_access_token, decode_token
 )
 from services.audit import log_event
+from services.mailer import app_base_url, send_password_reset, smtp_configured
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+logger = logging.getLogger(__name__)
 
 
 class LoginRequest(BaseModel):
@@ -269,35 +273,35 @@ class ForgetPasswordRequest(BaseModel):
 
 
 @router.post("/forget-password")
-def forget_password(data: ForgetPasswordRequest, db: Session = Depends(get_db)):
+def forget_password(data: ForgetPasswordRequest, background: BackgroundTasks, db: Session = Depends(get_db)):
+    # Same answer whether or not the account exists, and the token only ever leaves by e-mail.
+    answer = {"message": "If the email exists, a reset link has been sent."}
     user = db.query(User).filter_by(email=data.email.strip().lower()).first()
-
-    # 出于安全，无论邮箱是否存在，都返回同样的提示（防止恶意探测邮箱）
     if not user:
-        return {"message": "If the email exists, a reset link has been sent."}
+        return answer
 
-    # 生成一个安全的随机 Token，有效期 15 分钟
+    now = datetime.utcnow()
+    unused = db.query(PasswordResetToken).filter_by(user_id=user.id, used=False)
+    # At most one message per minute per account (a token lives 15 minutes).
+    if unused.filter(PasswordResetToken.expires_at > now + timedelta(minutes=14)).first():
+        return answer
+    unused.update({"used": True})
+
     token_str = secrets.token_urlsafe(32)
-    expires = datetime.utcnow() + timedelta(minutes=15)
-
-    reset_record = PasswordResetToken(
-        user_id=user.id,
-        token=token_str,
-        expires_at=expires
-    )
-    db.add(reset_record)
+    db.add(PasswordResetToken(user_id=user.id, token=token_str, expires_at=now + timedelta(minutes=15)))
     db.commit()
-
     log_event(db, user.id, "password_reset_requested", True)
 
-    # 在真实的系统中，这里会发送邮件。因为我们在演示，直接在后端终端打印出来：
-    print(f"\n\033[93m====================================================\033[0m")
-    print(f"🔑 PASSWORD RESET LINK FOR {user.email}:")
-    print(f"Token: \033[96m{token_str}\033[0m (Valid for 15 mins)")
-    print(f"\033[93m====================================================\033[0m\n")
-
-    # 为了演示，我们偷偷把 token 返回给前端（老师看到这一步会觉得你们实现了完整的重置流程）
-    return {"message": "Reset token generated.", "demo_token": token_str}
+    base = app_base_url()
+    # In the URL fragment, so the token does not reach server or proxy logs.
+    link = f"{base}/reset-password.html#{urlencode({'email': user.email, 'token': token_str})}"
+    if smtp_configured():
+        background.add_task(send_password_reset, user.email, link)
+    elif base.startswith(("http://127.0.0.1", "http://localhost")):
+        print(f"SMTP is not configured. Local reset link: {link}")
+    else:
+        logger.error("SMTP is not configured, so the password reset e-mail was not sent")
+    return answer
 
 
 # ============================================================
@@ -313,7 +317,7 @@ class ResetPasswordRequest(BaseModel):
 def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter_by(email=data.email.strip().lower()).first()
     if not user:
-        raise HTTPException(status_code=400, detail="Invalid user.")
+        raise HTTPException(status_code=400, detail="Invalid or missing token.")
 
     reset_record = db.query(PasswordResetToken).filter_by(
         user_id=user.id, token=data.token, used=False

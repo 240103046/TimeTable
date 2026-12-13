@@ -1,3 +1,4 @@
+from db.models import Constraint
 """Validate persisted scheduling configuration before using it."""
 import json
 from datetime import datetime
@@ -20,6 +21,16 @@ def read_availability(raw):
         return matrix
     except (ValueError, TypeError):
         raise HTTPException(status_code=409, detail="Stored teacher availability is invalid. Re-save the teacher's availability.")
+
+
+def working_days(db):
+    """Teaching days chosen on the Hard Constraints page; Monday to Friday until changed."""
+    row = db.query(Constraint).filter_by(constraint_type="working_days").first()
+    try:
+        chosen = json.loads(row.config_json)["days"] if row else DAYS
+        return [d for d in DAYS if d in chosen] or list(DAYS)
+    except (ValueError, TypeError, KeyError):
+        return list(DAYS)
 
 
 def validate_lunch(config):

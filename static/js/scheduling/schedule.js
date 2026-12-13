@@ -11,6 +11,10 @@ let currentViewMode = "weekly";
 let currentDayFilter = "Mon";
 let currentRequestEntryId = null;
 let autoScrollTimer = null;
+let currentTeacherFilter = "all";
+let forceTableLayout = false;
+let allRequests = [];
+const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function getProgramForGroup(groupCode) {
   if (!groupCode) return null;
@@ -41,6 +45,13 @@ async function refreshGrid() {
       }
       // ★ 加载侧边栏请求
       loadChangeRequests();
+      document.getElementById("regenerateLink").style.display = "inline-flex";
+      document.getElementById("approveBtn").style.display =
+          (scheduleData.published || scheduleData.approved) ? "none" : "inline-flex";
+      if (!scheduleData.published && scheduleData.approved) statusBadge.textContent = "Approved (Unpublished)";
+      document.getElementById("teacherFilterWrapper").style.display = "";
+      document.getElementById("emptyText").style.display = scheduleData.total_entries ? "none" : "block";
+      fillTeacherFilter();
   } else {
       publishBtn.style.display = "none";
   }
@@ -73,8 +84,106 @@ async function publishTimetable() {
     await refreshGrid();
 }
 
+async function approveDraft() {
+    const res = await apiFetch(API + "/conflicts/approve", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + getToken() }
+    });
+    if (!res.ok) return;
+    showNotice("Draft approved. You can publish it now.", "success");
+    await refreshGrid();
+}
+
+function fillTeacherFilter() {
+    const select = document.getElementById("teacherFilter");
+    const names = [...new Set(scheduleData.cells.flatMap(c => c.entries.map(e => e.teacher_name)).filter(Boolean))].sort();
+    if (!names.includes(currentTeacherFilter)) currentTeacherFilter = "all";
+    select.innerHTML = `<option value="all">All Teachers</option>` +
+        names.map(n => `<option value="${escapeHTML(n)}">${escapeHTML(n)}</option>`).join("");
+    select.value = currentTeacherFilter;
+}
+
+function saveViewPreference() {
+    localStorage.setItem("scheduleView", currentViewMode);
+}
+
+function restoreViewPreference() {
+    const today = WEEKDAY_NAMES[new Date().getDay()];
+    currentDayFilter = ["Sat", "Sun"].includes(today) ? "Mon" : today;
+    currentViewMode = localStorage.getItem("scheduleView") === "daily" ? "daily" : "weekly";
+    document.getElementById("viewModeSelect").value = currentViewMode;
+    document.getElementById("dailyDaySelect").value = currentDayFilter;
+    document.getElementById("dailyDaySelect").style.display = currentViewMode === "daily" ? "inline-block" : "none";
+}
+
+function findNextClass() {
+    const now = new Date();
+    const today = WEEKDAY_NAMES[now.getDay()];
+    const clock = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    return scheduleData.cells
+        .filter(c => c.day === today && c.time_slot.split("-")[0] > clock && c.entries.some(e => e.session_type !== "faculty_booking"))
+        .sort((a, b) => a.time_slot.localeCompare(b.time_slot))[0] || null;
+}
+
+function showNextClass(next) {
+    const text = document.getElementById("nextClassText");
+    text.style.display = (!scheduleIsAdmin && next) ? "block" : "none";
+    if (!next) return;
+    const entry = next.entries.find(e => e.session_type !== "faculty_booking");
+    text.textContent = `Next class today: ${entry.course_code} at ${next.time_slot}, room ${entry.room_code}`;
+}
+
+// Phones get a day-by-day list instead of the wide grid.
+function renderMobileList() {
+    const table = document.getElementById("gridTable");
+    const list = document.getElementById("mobileList");
+    const useList = !forceTableLayout && !scheduleIsAdmin && window.matchMedia("(max-width: 768px)").matches;
+    table.style.display = useList ? "none" : "";
+    list.innerHTML = "";
+    if (!useList) return;
+
+    const headings = [...table.querySelectorAll("thead th")].slice(1).map(th => th.textContent);
+    headings.forEach(day => {
+        const cards = [...table.querySelectorAll(`td[data-day="${day}"]`)].flatMap(td =>
+            [...td.querySelectorAll(".entry-card")].map(card => ({ slot: td.dataset.slot, card })));
+        const title = document.createElement("h4");
+        title.textContent = day;
+        list.appendChild(title);
+        if (!cards.length) list.appendChild(document.createTextNode("No classes"));
+        cards.forEach(({ slot, card }) => {
+            const time = document.createElement("div");
+            time.className = "meta";
+            time.textContent = slot;
+            const copy = card.cloneNode(true);
+            copy.prepend(time);
+            list.appendChild(copy);
+        });
+    });
+}
+
+function exportExcel() {
+    if (typeof XLSX === "undefined") {
+        showNotice("Export library failed to load. Please check your internet connection and refresh.", "error");
+        return;
+    }
+    const rows = [...document.querySelectorAll("#gridTable td[data-day] .entry-card")].map(card => {
+        const id = Number(card.dataset.entryId);
+        const { day, slot } = card.closest("td").dataset;
+        const e = scheduleData.cells.find(c => c.day === day && c.time_slot === slot).entries.find(x => x.id === id);
+        return [day, slot, e.course_code || "RESERVED", e.course_name || "", e.session_type,
+                e.room_code || "", e.teacher_name || "", e.target_groups || ""];
+    });
+    if (!rows.length) { showNotice("No classes to export.", "info"); return; }
+    rows.sort((a, b) => scheduleData.days.indexOf(a[0]) - scheduleData.days.indexOf(b[0]) || a[1].localeCompare(b[1]));
+    const sheet = XLSX.utils.aoa_to_sheet([["Day", "Time", "Code", "Course", "Type", "Room", "Teacher", "Group"], ...rows]);
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, "Timetable");
+    XLSX.writeFile(book, `Timetable_${new Date().toISOString().split("T")[0]}.xlsx`);
+}
+
 function onViewModeChange() {
     currentViewMode = document.getElementById("viewModeSelect").value;
+    saveViewPreference();
     document.getElementById("dailyDaySelect").style.display = currentViewMode === "daily" ? "inline-block" : "none";
     renderScheduleGrid();
 }
@@ -114,10 +223,18 @@ async function initSchedulePage() {
           const progFilter = document.getElementById("programFilterWrapper");
           if (progFilter) progFilter.style.display = "none";
       }
-  } else {
-      // ★ 默认收起侧边请求面板
-      toggleRequestPanel(false);
   }
+  // ★ 默认收起侧边请求面板
+  if (!scheduleIsAdmin) {
+      document.getElementById("reqTitle").textContent = "My Requests";
+      document.getElementById("reqToggleBtn").firstElementChild.nextSibling.textContent = " My Requests ";
+      document.getElementById("reqBadge").style.display = "none";
+  } else {
+      document.getElementById("reqFilters").style.display = "flex";
+  }
+  toggleRequestPanel(false);
+  restoreViewPreference();
+  window.matchMedia("(max-width: 768px)").addEventListener("change", renderScheduleGrid);
 
   const roomsRes = await apiFetch(API + "/rooms", { headers: { "Authorization": "Bearer " + token } });
   if (roomsRes.ok) roomsCache = await roomsRes.json();
@@ -156,6 +273,7 @@ async function initSchedulePage() {
 function onScheduleFilterChange() {
   const sel = document.getElementById("programFilter");
   if (sel) currentProgramFilter = sel.value;
+  currentTeacherFilter = document.getElementById("teacherFilter").value;
   renderScheduleGrid();
 }
 
@@ -215,6 +333,7 @@ function renderScheduleGrid() {
       table.style.maxWidth = "1200px";
   }
 
+  const next = scheduleIsAdmin ? null : findNextClass();
   let html = "<thead><tr><th>Time</th>";
   renderDays.forEach(d => html += `<th>${d}</th>`);
   html += "</tr></thead><tbody>";
@@ -232,7 +351,11 @@ function renderScheduleGrid() {
         });
       }
 
-      entries.sort((a, b) => a.id - b.id);
+      if (currentTeacherFilter !== "all") {
+        entries = entries.filter(e => e.teacher_name === currentTeacherFilter);
+      }
+
+      entries = [...entries].sort((a, b) => a.id - b.id);
 
       html += `<td data-day="${day}" data-slot="${slot}"
              ondragover="onCellDragOver(event, '${day}', '${slot}')"
@@ -245,6 +368,7 @@ function renderScheduleGrid() {
         entries.forEach(e => {
           let cls = e.has_conflict ? "conflict-error" : "";
           if (e.session_type === "faculty_booking") cls += " bg-emerald-50 border-emerald-300";
+          if (next && next.day === day && next.time_slot === slot) cls += " next-entry";
 
           const entryJson = escapeHTML(JSON.stringify(e)).replace(/'/g, "&#39;");
           const hoverEvents = scheduleIsAdmin ? `onmouseenter="showEntryTooltip(event, ${e.id})" onmouseleave="hideTooltip()"` : '';
@@ -286,6 +410,8 @@ function renderScheduleGrid() {
   });
   html += "</tbody>";
   table.innerHTML = html;
+  renderMobileList();
+  showNextClass(next);
 
   const wrapper = document.getElementById("gridWrapper");
   let overlay = document.getElementById("notPublishedOverlay");
@@ -304,7 +430,8 @@ function renderScheduleGrid() {
   const errors = scheduleData.error_count || 0;
   const warnings = scheduleData.warning_count || 0;
   const total = scheduleData.total_entries || 0;
-  document.getElementById("summaryText").textContent = `${total} sessions · ${errors} error(s) · ${warnings} warning(s)`;
+  document.getElementById("summaryText").textContent = `${total} sessions · ${errors} error(s) · ${warnings} warning(s)` +
+      (scheduleData.score === undefined ? "" : ` · score ${scheduleData.score}${scheduleData.valid ? "" : " (invalid timetable)"}`);
 }
 
 function updateBanner() {
@@ -545,18 +672,24 @@ function exportTimetable() {
         pagebreak:    { mode: ['css', 'legacy'], avoid: ['tr', 'td', '.entry-card'] }
     };
 
+    forceTableLayout = true;
+    renderScheduleGrid();
     element.classList.add("exporting");
     element.style.background = "#ffffff";
 
     showNotice("Generating PDF, please wait...", "info");
 
     html2pdf().set(opt).from(element).save().then(() => {
+        forceTableLayout = false;
+        renderScheduleGrid();
         element.classList.remove("exporting");
         element.style.background = "";
         if (printTitle) printTitle.style.display = "none";
         showNotice("PDF exported successfully!", "success");
     }).catch(err => {
         console.error("PDF Export Error: ", err);
+        forceTableLayout = false;
+        renderScheduleGrid();
         element.classList.remove("exporting");
         element.style.background = "";
         if (printTitle) printTitle.style.display = "none";
@@ -606,7 +739,7 @@ function closeRequestModal() {
 async function submitChangeRequest() {
     if (!currentRequestEntryId) return;
     if (!validateRequired(document.getElementById("requestModal"))) return;
-    const reason = document.getElementById("reqReason").value.trim();
+    const reason = document.getElementById("reqCategory").value + ": " + document.getElementById("reqReason").value.trim();
 
     const res = await apiFetch(API + "/conflicts/requests", {
         method: "POST",
@@ -622,6 +755,7 @@ async function submitChangeRequest() {
 
     closeRequestModal();
     showNotice("Request submitted successfully! The admin will review it.", "success");
+    loadChangeRequests();
 }
 
 // ============================================================
@@ -643,46 +777,46 @@ function toggleRequestPanel(show) {
 }
 
 async function loadChangeRequests() {
-    const res = await apiFetch(API + "/conflicts/requests", { headers: { "Authorization": "Bearer " + getToken() } });
+    const path = scheduleIsAdmin ? "/conflicts/requests?status=all" : "/conflicts/requests/mine";
+    const res = await apiFetch(API + path, { headers: { "Authorization": "Bearer " + getToken() } });
     if (!res.ok) return;
-    const reqs = await res.json();
+    allRequests = await res.json();
 
-    const countEl = document.getElementById("reqCount");
+    const pending = allRequests.filter(r => r.status === "pending").length;
     const badgeEl = document.getElementById("reqBadge");
+    badgeEl.textContent = pending;
+    badgeEl.style.display = scheduleIsAdmin && pending > 0 ? "inline-flex" : "none";
+    renderRequestList();
+}
+
+function renderRequestList() {
+    const status = scheduleIsAdmin ? document.getElementById("reqStatusFilter").value : "all";
+    const category = scheduleIsAdmin ? document.getElementById("reqCategoryFilter").value : "all";
+    const shown = allRequests.filter(r => (status === "all" || r.status === status)
+        && (category === "all" || r.reason.startsWith(category + ":")));
+    document.getElementById("reqCount").textContent = shown.length;
     const listEl = document.getElementById("reqList");
 
-    if (countEl) countEl.textContent = reqs.length;
-
-    if (badgeEl) {
-        badgeEl.textContent = reqs.length;
-        badgeEl.style.display = reqs.length > 0 ? "inline-flex" : "none";
-    }
-
-    if (!listEl) return;
-
-    if (reqs.length === 0) {
-        listEl.innerHTML = `<div class="req-empty">No pending requests.</div>`;
+    if (shown.length === 0) {
+        listEl.innerHTML = `<div class="req-empty">No requests.</div>`;
         return;
     }
 
-    listEl.innerHTML = reqs.map(r => {
-        // room_booking 类型在 Room Vacancy 里处理，这里不显示
-        if (r.type === "room_booking") return "";
-
-        return `
-        <div class="req-card" onclick="locateScheduleEntry(${r.entry_id})" title="Click to locate in grid">
-            <div class="title">${escapeHTML(r.course_code)} - ${escapeHTML(r.course_name)}</div>
-            <div class="meta">From: <b>${escapeHTML(r.requester_name)}</b> (${escapeHTML(r.requester_role)})</div>
-            <div class="meta">Current: ${escapeHTML(r.day)} ${escapeHTML(r.time_slot)} · Room ${escapeHTML(r.room_code)}</div>
+    listEl.innerHTML = shown.map(r => `
+        <div class="req-card" onclick="locateScheduleEntry(${r.entry_id || 0})">
+            <div class="title">${escapeHTML(r.course_code)} · ${escapeHTML(r.status.toUpperCase())}</div>
+            ${scheduleIsAdmin ? `<div class="meta">From: <b>${escapeHTML(r.requester_name)}</b> (${escapeHTML(r.requester_role)})</div>` : ""}
+            <div class="meta">${escapeHTML(r.day || "")} ${escapeHTML(r.time_slot || "")}</div>
             <div class="reason">"${escapeHTML(r.reason)}"</div>
+            ${r.admin_note ? `<div class="meta">Admin note: ${escapeHTML(r.admin_note)}</div>` : ""}
+            ${scheduleIsAdmin && r.status === "pending" ? `
             <input id="reqNote-${r.id}" class="req-note" maxlength="300" placeholder="Note to requester (optional)" onclick="event.stopPropagation()" />
             <div class="req-actions">
                 <button class="approve" onclick="event.stopPropagation(); handleRequest(${r.id}, 'approved')">Approve</button>
                 <button class="reject" onclick="event.stopPropagation(); handleRequest(${r.id}, 'rejected')">Reject</button>
-            </div>
+            </div>` : ""}
         </div>
-        `;
-    }).join("");
+    `).join("");
 }
 
 async function handleRequest(reqId, status) {
@@ -710,6 +844,12 @@ function locateScheduleEntry(entryId) {
         currentViewMode = 'weekly';
         document.getElementById("viewModeSelect").value = 'weekly';
         document.getElementById("dailyDaySelect").style.display = "none";
+        needsRender = true;
+    }
+    if (!entryId) return;
+    if (currentTeacherFilter !== "all") {
+        currentTeacherFilter = "all";
+        document.getElementById("teacherFilter").value = "all";
         needsRender = true;
     }
     if (currentProgramFilter !== "all") {

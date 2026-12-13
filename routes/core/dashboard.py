@@ -70,7 +70,7 @@ def summary(user: User = Depends(get_current_user), db: Session = Depends(get_db
             "active_conflicts": conflict_info["error_count"],
             "utilization": round(used_slots / total_capacity * 100, 1) if total_capacity else 0,
             "generation_status": "Completed" if len(all_entries) > 0 else "Not Started",
-            "constraint_score": score_schedule(db, saved_entries(all_entries))["score"]
+            "constraint_score": 0 if conflict_info["error_count"] else score_schedule(db, saved_entries(all_entries))["score"]
         }
 
 
@@ -364,7 +364,7 @@ def summary(user: User = Depends(get_current_user), db: Session = Depends(get_db
 @router.get("/teacher-workload")
 def get_teacher_workload(admin: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
     active = get_active_semester(db)
-    if not active:
+    if not active or not active.is_published:
         return []
 
     teachers = db.query(Teacher).all()
@@ -372,7 +372,7 @@ def get_teacher_workload(admin: User = Depends(require_role("admin")), db: Sessi
 
     workload_map = {t.id: 0 for t in teachers}
     for e in entries:
-        if e.teacher_id in workload_map:
+        if e.teacher_id in workload_map and e.session_type != "faculty_booking":
             workload_map[e.teacher_id] += 1
 
     result = []
@@ -396,7 +396,7 @@ def get_teacher_workload(admin: User = Depends(require_role("admin")), db: Sessi
 @router.get("/room-utilization")
 def get_room_utilization(admin: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
     active = get_active_semester(db)
-    if not active: return []
+    if not active or not active.is_published: return []
 
     rooms = db.query(Room).all()
     entries = db.query(ScheduleEntry).filter_by(semester_id=active.id).all()

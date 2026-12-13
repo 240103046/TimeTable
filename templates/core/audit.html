@@ -20,6 +20,9 @@
     <main class="main-content">
       <header>
         <h1>System Audit Log</h1>
+        <select id="eventFilter" onchange="renderLogs()" aria-label="Filter by action type">
+          <option value="all">All actions</option>
+        </select>
       </header>
 
       <div class="panel" style="padding: 0; overflow: hidden;">
@@ -44,10 +47,21 @@
   <script src="/static/js/core/api.js"></script>
   <script src="/static/js/core/sidebar.js"></script>
   <script>
+    let auditLogs = [];
+
     async function loadLogs() {
       const res = await apiFetch(API + "/audit/logs", { headers: { "Authorization": "Bearer " + getToken() } });
       if (!res.ok) return;
-      const logs = await res.json();
+      auditLogs = await res.json();
+      const events = [...new Set(auditLogs.map(l => l.event))].sort();
+      document.getElementById("eventFilter").innerHTML = `<option value="all">All actions</option>` +
+        events.map(e => `<option value="${escapeHTML(e)}">${escapeHTML(e)}</option>`).join("");
+      renderLogs();
+    }
+
+    function renderLogs() {
+      const wanted = document.getElementById("eventFilter").value;
+      const logs = auditLogs.filter(l => wanted === "all" || l.event === wanted);
       const tbody = document.getElementById("logBody");
 
       if (logs.length === 0) {
@@ -57,11 +71,11 @@
 
       tbody.innerHTML = logs.map(l => `
         <tr>
-          <td style="white-space: nowrap;">${l.created_at}</td>
-          <td><b>${l.user_name}</b><br><span style="font-size:11px;color:#64748b;">${l.user_email}</span></td>
-          <td><code style="background:#f1f5f9; padding:2px 6px; border-radius:4px;">${l.event}</code></td>
+          <td style="white-space: nowrap;">${escapeHTML(l.created_at)}</td>
+          <td><b>${escapeHTML(l.user_name)}</b><br><span style="font-size:11px;color:#64748b;">${escapeHTML(l.user_email)}</span></td>
+          <td><code style="background:#f1f5f9; padding:2px 6px; border-radius:4px;">${escapeHTML(l.event)}</code></td>
           <td><span class="badge ${l.success ? 'success' : 'fail'}">${l.success ? 'SUCCESS' : 'FAILED'}</span></td>
-          <td style="font-size:12px;">${l.detail || '-'}</td>
+          <td style="font-size:12px;">${escapeHTML(l.detail || '-')}</td>
         </tr>
       `).join("");
     }

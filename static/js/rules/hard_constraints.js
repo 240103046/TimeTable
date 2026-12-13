@@ -32,6 +32,7 @@ async function initConstraintsPage() {
   if (dayChecks) {
     dayChecks.innerHTML = ALL_DAYS.map(d => `<label><input type="checkbox" class="day-check" value="${d}" checked />${d}</label>`).join("");
   }
+  document.getElementById("workChecks").innerHTML = ALL_DAYS.map(d => `<label><input type="checkbox" class="work-check" value="${d}" checked />${d}</label>`).join("");
   await loadConstraints();
 }
 
@@ -57,6 +58,9 @@ async function loadConstraints() {
     const card = document.getElementById("card-" + type);
     if (card) card.classList.toggle("active", c.is_active);
   }
+
+  const working = constraintCache["working_days"]?.config?.days || ALL_DAYS;
+  document.querySelectorAll(".work-check").forEach(cb => { cb.checked = working.includes(cb.value); });
 
   const lb = constraintCache["lunch_break"];
   const lunchConfig = document.getElementById("lunchConfig");
@@ -135,6 +139,19 @@ async function saveLunchConfig() {
   constraintCache["lunch_break"] = data;
   msg.style.color = "#16a34a";
   msg.textContent = "Lunch break configuration saved.";
+}
+
+async function saveWorkingDays() {
+  const days = Array.from(document.querySelectorAll(".work-check:checked")).map(cb => cb.value);
+  const msg = document.getElementById("msg");
+  const res = await apiFetch(API + "/constraints/working_days", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + getToken() },
+    body: JSON.stringify({ is_active: true, config: { days } }),
+  });
+  const data = await res.json();
+  msg.style.color = res.ok ? "#16a34a" : "#dc2626";
+  msg.textContent = res.ok ? "Working days saved." : data.detail;
 }
 
 document.addEventListener("DOMContentLoaded", initConstraintsPage);

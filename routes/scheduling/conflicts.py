@@ -12,8 +12,10 @@ from db.models import (
 )
 from routes.core.auth import get_current_user, require_role
 from services.audit import log_event
+from services.approval import approve, is_approved
+from services.scoring import score_schedule, saved_entries
 from services.qualifications import teacher_qualified
-from services.scheduling_data import read_availability, read_lunch
+from services.scheduling_data import read_availability, read_lunch, working_days
 from services.time_slots import get_active_slots
 from services.semester_logic import get_active_semester
 
@@ -203,6 +205,11 @@ def scan_conflicts(db, entries=None):
             add([e.id], "teacher_unqualified", "error", f"Teacher {t.full_name} is not qualified for {_course_code(e)}",
                 {"teacher": t.full_name, "course": _course_code(e)})
 
+    teaching_days = working_days(db)
+    for e in entries:
+        if e.day in DAYS and e.day not in teaching_days:
+            add([e.id], "non_working_day", "error", f"{_course_code(e)} is on {e.day}, which is not a working day", {})
+
     daily = {}
     for e in entries:
         if e.teacher_id: daily.setdefault((e.teacher_id, e.day), []).append(e)
@@ -237,6 +244,22 @@ def scan(admin: User = Depends(require_role("admin")), db: Session = Depends(get
     return scan_conflicts(db)
 
 
+@router.post("/approve")
+def approve_draft(admin: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
+    active = get_active_semester(db)
+    if not active:
+        raise HTTPException(status_code=400, detail="No active semester.")
+    info = scan_conflicts(db)
+    if not info["total_entries"]:
+        raise HTTPException(status_code=400, detail="There is no draft to approve. Generate a timetable first.")
+    if info["error_count"]:
+        raise HTTPException(status_code=400, detail="Cannot approve a draft with conflicts. Fix errors first.")
+    approve(db, active.id, admin.id)
+    db.commit()
+    log_event(db, admin.id, "timetable_approved", True)
+    return {"message": "Draft approved. It can now be published."}
+
+
 @router.post("/publish")
 def publish_timetable(admin: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
     active = get_active_semester(db)
@@ -247,10 +270,27 @@ def publish_timetable(admin: User = Depends(require_role("admin")), db: Session 
     if conflict_info["error_count"] > 0:
         raise HTTPException(status_code=400, detail="Cannot publish a timetable with conflicts. Fix errors first.")
 
+    if not is_approved(db, active.id):
+        raise HTTPException(status_code=400, detail="Only approved drafts can be published")
+
     active.is_published = True
     db.commit()
     log_event(db, admin.id, "timetable_published", True)
     return {"message": "Timetable published successfully."}
+
+
+def _draft_status(db, active, roles):
+    """Approval state and score, for the admin only. A hard-constraint violation zeroes the score (US16)."""
+    if "admin" not in roles or not active:
+        return {}
+    entries = [e for e in db.query(ScheduleEntry).filter_by(semester_id=active.id).all()
+               if e.session_type != "faculty_booking"]
+    valid = scan_conflicts(db, entries)["error_count"] == 0
+    return {
+        "approved": is_approved(db, active.id),
+        "valid": valid,
+        "score": score_schedule(db, saved_entries(entries))["score"] if valid else 0,
+    }
 
 
 @router.get("/grid")
@@ -310,7 +350,8 @@ def grid(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
         "days": DAYS, "time_slots": slots, "cells": grid_data,
         "conflicts": conflict_info["conflicts"], "error_count": conflict_info["error_count"],
         "warning_count": conflict_info["warning_count"], "total_entries": len(entries),
-        "published": is_published
+        "published": is_published,
+        **_draft_status(db, active, roles),
     }
 
 
@@ -558,9 +599,24 @@ def submit_request(data: ChangeRequestCreate, user: User = Depends(get_current_u
     return {"message": "Request submitted successfully", "request_id": req.id}
 
 
+@router.get("/requests/mine")
+def get_own_requests(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    reqs = db.query(ChangeRequest).filter_by(requester_id=user.id).order_by(ChangeRequest.created_at.desc()).all()
+    return [{
+        "id": r.id, "status": r.status, "reason": r.reason, "admin_note": r.admin_note,
+        "course_code": _course_code(r.entry) if r.entry else "N/A",
+        "day": r.entry.day if r.entry else None,
+        "time_slot": _slot_label(r.entry) if r.entry else None,
+    } for r in reqs]
+
+
 @router.get("/requests")
-def get_requests(admin: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
-    reqs = db.query(ChangeRequest).filter_by(status="pending").order_by(ChangeRequest.created_at.desc()).all()
+def get_requests(status: Literal["pending", "approved", "rejected", "all"] = "pending",
+                 admin: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
+    query = db.query(ChangeRequest)
+    if status != "all":
+        query = query.filter_by(status=status)
+    reqs = query.order_by(ChangeRequest.created_at.desc()).all()
 
     result = []
     orphans = []  # ★ 用来收集废弃的请求
@@ -577,6 +633,8 @@ def get_requests(admin: User = Depends(require_role("admin")), db: Session = Dep
             "requester_name": r.requester.full_name,
             "requester_role": r.requester.roles[0].name if r.requester.roles else "unknown",
             "reason": r.reason,
+            "status": r.status,
+            "admin_note": r.admin_note,
             "created_at": r.created_at.isoformat(),
             "course_code": _course_code(entry),
             "course_name": _course_name(entry),

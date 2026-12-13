@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from db.database import get_db
 from db.models import AuditLog, User
-from routes.core.auth import require_role
+from routes.core.auth import get_current_user, require_role
 
 router = APIRouter(prefix="/audit", tags=["audit"])
 
@@ -25,3 +25,8 @@ def get_audit_logs(admin: User = Depends(require_role("admin")), db: Session = D
             "detail": log.detail,
         })
     return result
+
+
+@router.api_route("/logs/{log_id}", methods=["PUT", "PATCH", "DELETE"])
+def reject_audit_change(log_id: int, user: User = Depends(get_current_user)):
+    raise HTTPException(status_code=403, detail="Audit entries are read-only.")
