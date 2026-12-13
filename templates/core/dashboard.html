@@ -244,6 +244,10 @@
         </div>
 
         <div id="studentFields" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="flex flex-col gap-1 md:col-span-2">
+            <label for="newStudentEmail" class="text-xs font-semibold text-on-surface-variant">Email (for password reset)</label>
+            <input id="newStudentEmail" type="email" maxlength="254" placeholder="240000000@sdu.edu.kz" class="field w-full px-3.5 py-3 rounded-xl font-body text-sm" />
+          </div>
           <div class="flex flex-col gap-1">
             <label class="text-xs font-semibold text-on-surface-variant">Enrollment Year</label>
             <input id="newEnrollmentYear" type="number" placeholder="2026" class="field w-full px-3.5 py-3 rounded-xl font-body text-sm" />

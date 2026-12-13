@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 import logging
 import random
+import re
 from urllib.parse import urlencode
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Header
 from pydantic import BaseModel, Field, field_validator
@@ -176,8 +177,14 @@ def create_user(data: CreateUserRequest, admin: User = Depends(require_role("adm
                 student_id = new_sid
                 break
 
-        # 3. 自动生成邮箱
-        final_email = f"{student_id}@sdu.edu.kz"
+        # A real address lets the student receive the password-reset link; without one, keep the generated address.
+        final_email = (data.email or "").strip().lower()
+        if not final_email:
+            final_email = f"{student_id}@sdu.edu.kz"
+        elif len(final_email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", final_email):
+            raise HTTPException(status_code=400, detail="Enter a valid email address")
+        elif db.query(User).filter_by(email=final_email).first():
+            raise HTTPException(status_code=400, detail="Email already exists")
         default_password = "Student123!"
 
         # ================= 如果是老师/管理员 =================

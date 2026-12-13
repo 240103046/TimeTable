@@ -235,6 +235,7 @@ async function initDashboard() {
           payload.enrollment_year = parseInt(document.getElementById("newEnrollmentYear").value);
           payload.program_id = parseInt(document.getElementById("newProgram").value);
           payload.track = document.getElementById("newTrack").value;
+          payload.email = document.getElementById("newStudentEmail").value.trim() || null;
         } else {
           payload.email = document.getElementById("newEmail").value.trim();
         }
@@ -254,7 +255,7 @@ async function initDashboard() {
 
         msg.style.color = "#10b981";
         if (role === "student") {
-          msg.innerHTML = `✅ Student created! ID: <b>${result.user.student_id}</b> · Password: <b>${result.user.default_password}</b>`;
+          msg.innerHTML = `✅ Student created! ID: <b>${result.user.student_id}</b> · Email: <b>${result.user.email.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}</b> · Password: <b>${result.user.default_password}</b>`;
         } else {
           msg.innerHTML = `✅ ${role} created! Email: <b>${result.user.email}</b> · Password: <b>${result.user.default_password}</b>`;
         }
