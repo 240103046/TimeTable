@@ -7,6 +7,7 @@ let isAdmin = false;
 function typeBadgeClass(t) {
   const map = {
     "Regular Classroom": "badge-blue",
+    "Office": "badge-blue",
     "Computer Lab": "badge-sky",
     "Lecture Hall": "badge-indigo",
     "Seminar Room": "badge-rose"

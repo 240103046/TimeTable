@@ -11,7 +11,7 @@ from services.semester_logic import get_active_semester
 router = APIRouter(prefix="/rooms", tags=["rooms"])
 
 ROOM_TYPES = [
-    "Lecture Hall", "Computer Lab", "Physics Lab", "Seminar Room", "Regular Classroom"
+    "Lecture Hall", "Computer Lab", "Physics Lab", "Seminar Room", "Regular Classroom", "Office"
 ]
 
 
