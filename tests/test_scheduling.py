@@ -125,6 +125,18 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual(len(self.request("GET", "/generator/entries").json()), 5)
         self.assertEqual(self.request("GET", "/conflicts/grid").status_code, 200)
 
+    def test_coverage_counts_periods_for_multi_hour_blocks(self):
+        with self.sessions() as db:
+            course = db.get(Course, self.course_id)
+            course.lecture_hours = 3; course.total_hours = 5
+            db.commit()
+        data = self.generate().json()
+        # 3-period lecture + two subgroups each with 1 practice and 1 lab period
+        self.assertEqual(data["total_sessions"], 7)
+        self.assertEqual(data["placed_count"], 7)
+        self.assertEqual(data["failed_count"], 0)
+        self.assertEqual(data["coverage"], 100)
+
     def test_subgroup_capacity_rounds_up(self):
         with self.sessions() as db:
             sessions = expand_sessions(db, db.query(Course).all(), db.get(Semester, self.semester_id))

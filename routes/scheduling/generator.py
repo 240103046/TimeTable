@@ -195,8 +195,10 @@ def generate(db, strategy="balanced", deadline=None):
     room_cache = build_room_cache(rooms)
 
     sessions = expand_sessions(db, courses, active)
-    total_sessions = len(sessions)
-    log.append(f"Expanded {len(courses)} courses into {total_sessions} sessions.")
+    # A session block can span several periods, and every placed entry is one period,
+    # so totals are counted in periods to stay comparable with placed entries.
+    total_sessions = sum(s["block_size"] for s in sessions)
+    log.append(f"Expanded {len(courses)} courses into {total_sessions} class periods ({len(sessions)} blocks).")
 
     if total_sessions == 0:
         raise HTTPException(status_code=400, detail="No courses match the active semester.")
@@ -448,12 +450,13 @@ def generate(db, strategy="balanced", deadline=None):
     log.append(f"Finished in {elapsed}s")
     log.append(f"Placed: {len(placed)} entries, Failed: {len(failed)} sessions")
 
+    failed_periods = sum(s["block_size"] for s in failed)
     evaluation = score_schedule(db, placed)
     coverage = round(len(placed) / total_sessions * 100, 1) if total_sessions else 100
     status = "success" if not failed else ("partial" if placed else "failed")
 
     return {
-        "status": status, "placed_count": len(placed), "failed_count": len(failed),
+        "status": status, "placed_count": len(placed), "failed_count": failed_periods,
         "total_sessions": total_sessions, "coverage": coverage, "timed_out": timed_out,
         "elapsed_seconds": elapsed, "score": evaluation["score"], "score_breakdown": evaluation["breakdown"],
         "log": log, "entries": placed,
